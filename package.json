@@ -15,8 +15,8 @@
   "dependencies": {
     "@google/genai": "^2.21.0",
     "@neondatabase/serverless": "^1.2.2",
-    "@prisma/adapter-neon": "^7.10.1",
-    "@prisma/client": "^6.16.2",
+    "@prisma/adapter-neon": "^6.19.2",
+    "@prisma/client": "^6.19.2",
     "@types/pdfkit": "^0.17.6",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
@@ -27,7 +27,7 @@
     "multer": "^2.3.0",
     "nodemailer": "^10.0.1",
     "pdfkit": "^0.20.2",
-    "prisma": "^6.16.2",
+    "prisma": "^6.19.2",
     "unpdf": "^3.1.0"
   },
   "devDependencies": {

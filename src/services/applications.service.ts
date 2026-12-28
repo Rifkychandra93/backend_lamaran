@@ -161,7 +161,7 @@ export class ApplicationsService {
             id: cvId,
             fileName: file.originalname,
             fileUrl,
-            fileData: fileBuffer,
+            fileData: new Uint8Array(fileBuffer),
             fileMimeType: file.mimetype || "application/pdf",
             name: parsedData.name || null,
             email: parsedData.email || null,

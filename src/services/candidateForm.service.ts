@@ -383,12 +383,12 @@ export class CandidateFormService {
         ...(files.ijazahSma && {
           ijazahSmaFileName: files.ijazahSma.originalname,
           ijazahSmaMimeType: files.ijazahSma.mimetype || "application/pdf",
-          ijazahSmaData: files.ijazahSma.buffer,
+          ijazahSmaData: new Uint8Array(files.ijazahSma.buffer),
         }),
         ...(files.ijazahUniv && {
           ijazahUnivFileName: files.ijazahUniv.originalname,
           ijazahUnivMimeType: files.ijazahUniv.mimetype || "application/pdf",
-          ijazahUnivData: files.ijazahUniv.buffer,
+          ijazahUnivData: new Uint8Array(files.ijazahUniv.buffer),
         }),
         updatedAt: new Date(),
       },
