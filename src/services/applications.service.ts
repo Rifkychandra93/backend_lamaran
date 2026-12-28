@@ -109,14 +109,46 @@ export class ApplicationsService {
     const cvId = crypto.randomUUID();
     const uniqueFileName = `${Date.now()}-${cvId.slice(0, 8)}.pdf`;
     const fileUrl = `/uploads/${uniqueFileName}`;
-    const fileBuffer = file.buffer;
+    if (!file.buffer || file.buffer.length === 0) {
+      throw { status: 400, message: "File CV kosong atau tidak dapat dibaca" };
+    }
+    const fileBuffer = Buffer.from(file.buffer);
 
-    const parsedData = await parseResumeWithGemini(
-      fileBuffer,
-      job.title,
-      job.requirements,
-      job.description
-    );
+    let parsedData;
+    try {
+      parsedData = await parseResumeWithGemini(
+        fileBuffer,
+        job.title,
+        job.requirements,
+        job.description
+      );
+    } catch (parseError) {
+      console.warn(
+        "Resume parsing failed unexpectedly, saving application with minimal data:",
+        parseError instanceof Error ? parseError.message : parseError
+      );
+      parsedData = {
+        name: "Pelamar",
+        email: "",
+        phone: "",
+        location: "Indonesia",
+        summary: "",
+        skills: [],
+        experience: [],
+        education: [],
+        organizations: [],
+        certifications: [],
+        matchScore: 0,
+        matchAnalysis: "Data kandidat belum dapat diproses otomatis.",
+        matchingSkills: [],
+        missingSkills: [],
+        lastRelevantJob: job.title,
+        relevantExperienceYears: 0,
+        educationLevel: null,
+        educationStatus: null,
+        educationInstitution: null,
+      };
+    }
 
     const createdApplication = await prisma.application.create({
       data: {

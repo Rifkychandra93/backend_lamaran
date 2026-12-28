@@ -29,91 +29,72 @@ app.use(
 app.use(express.json({ limit: "15mb" }));
 app.use(express.urlencoded({ extended: true, limit: "15mb" }));
 
+async function serveCvFile(
+  req: Request,
+  res: Response,
+  disposition: "inline" | "attachment"
+): Promise<void> {
+  try {
+    const filename = path.basename(String(req.params.filename));
+
+    const cvMeta = await prisma.cV.findFirst({
+      where: {
+        OR: [
+          { fileName: filename },
+          { fileUrl: `/uploads/${filename}` },
+          { id: filename },
+          { id: filename.replace(/\.pdf$/i, "") },
+        ],
+      },
+      select: { id: true, fileName: true, fileMimeType: true },
+    });
+
+    if (!cvMeta) {
+      res.status(404).json({ success: false, message: "File CV tidak ditemukan di database" });
+      return;
+    }
+
+    const cvFile = await prisma.cV.findUnique({
+      where: { id: cvMeta.id },
+      select: { fileData: true },
+    });
+
+    if (!cvFile?.fileData) {
+      res.status(404).json({ success: false, message: "Data berkas CV kosong di database" });
+      return;
+    }
+
+    const buf = Buffer.from(cvFile.fileData);
+    res.setHeader("Content-Type", cvMeta.fileMimeType || "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `${disposition}; filename="${encodeURIComponent(cvMeta.fileName)}"`
+    );
+    res.setHeader("Content-Length", String(buf.length));
+    res.end(buf);
+  } catch (error) {
+    console.error(`${disposition === "attachment" ? "Download" : "View"} CV error:`, error);
+    res.status(500).json({
+      success: false,
+      message:
+        disposition === "attachment"
+          ? "Gagal mengunduh file CV dari database"
+          : "Gagal memuat berkas CV dari database",
+    });
+  }
+}
+
 app.get(
   ["/api/uploads/download/:filename", "/uploads/download/:filename", "/api/cv/:filename/download"],
   async (req: Request, res: Response): Promise<void> => {
-    try {
-      const filename = path.basename(String(req.params.filename));
-
-      const cv = await prisma.cV.findFirst({
-        where: {
-          OR: [
-            { fileUrl: { contains: filename } },
-            { id: filename },
-            { id: filename.replace(/\.pdf$/i, "") },
-            { fileName: filename },
-          ],
-        },
-      });
-
-      if (!cv) {
-        res.status(404).json({ success: false, message: "File CV tidak ditemukan di database" });
-        return;
-      }
-
-      const data = cv.fileData;
-      const downloadName = cv.fileName;
-
-      if (!data) {
-        res.status(404).json({ success: false, message: "Data berkas CV kosong di database" });
-        return;
-      }
-
-      res.setHeader("Content-Type", cv.fileMimeType || "application/pdf");
-      res.setHeader(
-        "Content-Disposition",
-        `attachment; filename="${encodeURIComponent(downloadName)}"`
-      );
-      res.setHeader("Content-Length", String(Buffer.byteLength(data)));
-      res.end(data);
-    } catch (error) {
-      console.error("Download CV error:", error);
-      res.status(500).json({ success: false, message: "Gagal mengunduh file CV dari database" });
-    }
+    await serveCvFile(req, res, "attachment");
   }
 );
 
 app.get(
   ["/api/uploads/:filename", "/uploads/:filename", "/api/cv/:filename"],
   async (req: Request, res: Response): Promise<void> => {
-    try {
-      const filename = path.basename(String(req.params.filename));
-
-      const cv = await prisma.cV.findFirst({
-        where: {
-          OR: [
-            { fileUrl: { contains: filename } },
-            { id: filename },
-            { id: filename.replace(/\.pdf$/i, "") },
-            { fileName: filename },
-          ],
-        },
-      });
-
-      if (!cv) {
-        res.status(404).json({ success: false, message: "File CV tidak ditemukan di database" });
-        return;
-      }
-
-      const data = cv.fileData;
-      const displayName = cv.fileName;
-
-      if (!data) {
-        res.status(404).json({ success: false, message: "Data berkas CV kosong di database" });
-        return;
-      }
-
-      res.setHeader("Content-Type", cv.fileMimeType || "application/pdf");
-      res.setHeader(
-        "Content-Disposition",
-        `inline; filename="${encodeURIComponent(displayName)}"`
-      );
-      res.setHeader("Content-Length", String(Buffer.byteLength(data)));
-      res.end(data);
-    } catch (error) {
-      console.error("View CV error:", error);
-      res.status(500).json({ success: false, message: "Gagal memuat berkas CV dari database" });
-    }
+    await serveCvFile(req, res, "inline");
   }
 );
 
