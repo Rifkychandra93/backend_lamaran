@@ -1,0 +1,175 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Admin {
+  id          String     @id
+  name        String
+  email       String     @unique
+  password    String
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime
+  inviteToken String?    @unique
+  isVerified  Boolean    @default(false)
+  role        Role       @default(ADMIN)
+  AuditLog    AuditLog[]
+  Job         Job[]
+}
+
+model Application {
+  id              String            @id
+  status          ApplicationStatus @default(REVIEW)
+  appliedAt       DateTime          @default(now())
+  updatedAt       DateTime
+  jobId           String
+  Job             Job               @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  CV              CV?
+  Interview       Interview?
+  InterviewResult InterviewResult?
+  CandidateForm   CandidateForm?
+}
+
+model AuditLog {
+  id         String   @id
+  adminId    String?
+  adminName  String
+  adminEmail String
+  adminRole  Role     @default(ADMIN)
+  action     String
+  targetType String
+  targetName String?
+  details    String
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+  Admin      Admin?   @relation(fields: [adminId], references: [id])
+
+  @@index([adminId])
+  @@index([createdAt])
+}
+
+model CV {
+  id                      String      @id
+  fileName                String
+  fileUrl                 String
+  fileData                Bytes?
+  fileMimeType            String?     @default("application/pdf")
+  convertedData           Bytes?
+  convertedFileName       String?
+  name                    String?
+  email                   String?
+  phone                   String?
+  createdAt               DateTime    @default(now())
+  updatedAt               DateTime
+  applicationId           String      @unique
+  certifications          Json?
+  location                String?
+  organizations           Json?
+  summary                 String?
+  education               Json?
+  experience              Json?
+  skills                  Json?
+  matchAnalysis           String?
+  matchScore              Int?
+  matchingSkills          Json?
+  missingSkills           Json?
+  educationInstitution    String?
+  educationLevel          String?
+  educationStatus         String?
+  lastRelevantJob         String?
+  relevantExperienceYears Float?
+  Application             Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+}
+
+model Interview {
+  id                      String      @id
+  interviewDate           DateTime
+  meetLink                String?
+  emailSent               Boolean     @default(false)
+  waReminderSent          Boolean     @default(false)
+  createdAt               DateTime    @default(now())
+  updatedAt               DateTime
+  applicationId           String      @unique
+  declineReason           String?
+  rescheduleEndDate       DateTime?
+  rescheduleNote          String?
+  reschedulePreferredTime String?
+  rescheduleStartDate     DateTime?
+  status                  String      @default("SCHEDULED")
+  stage                   String      @default("INTERVIEW_1")
+  Application             Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+}
+
+model InterviewResult {
+  id             String      @id
+  englishSkill   Int?
+  speakingSkill  Int?
+  technicalSkill Int?
+  notes          String?
+  stage          String?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime
+  applicationId  String      @unique
+  Application    Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+}
+
+model CandidateForm {
+  id                 String      @id
+  applicationId      String      @unique
+  status             String      @default("SENT")
+  willContinue       Boolean?
+  declineReason      String?
+  emailSent          Boolean     @default(false)
+  sentAt             DateTime    @default(now())
+  respondedAt        DateTime?
+  submittedAt        DateTime?
+  formData           Json?
+  ijazahSmaFileName  String?
+  ijazahSmaMimeType  String?
+  ijazahSmaData      Bytes?
+  ijazahUnivFileName String?
+  ijazahUnivMimeType String?
+  ijazahUnivData     Bytes?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime
+  Application        Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+}
+
+model Job {
+  id           String        @id
+  title        String
+  slug         String        @unique
+  description  String?
+  requirements String?
+  isActive     Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime
+  adminId      String
+  Application  Application[]
+  Admin        Admin         @relation(fields: [adminId], references: [id], onDelete: Cascade)
+}
+
+enum ApplicationStatus {
+  REVIEW
+  INTERVIEW
+  ACCEPTED
+  REJECTED
+  INTERVIEW_REJECTED
+  RESCHEDULE_REQUESTED
+  INTERVIEW_1
+  INTERVIEW_2
+  INTERVIEW_3
+  WAITING_CONFIRMATION_1
+  WAITING_CONFIRMATION_2
+  WAITING_CONFIRMATION_3
+  NOT_CONTINUING
+}
+
+enum Role {
+  ADMIN
+  SUPER_ADMIN
+}

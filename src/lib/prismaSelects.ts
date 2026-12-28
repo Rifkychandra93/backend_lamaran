@@ -1,0 +1,48 @@
+export const cvMetadataSelect = {
+  id: true,
+  fileName: true,
+  fileUrl: true,
+  name: true,
+  email: true,
+  phone: true,
+  location: true,
+  summary: true,
+  skills: true,
+  experience: true,
+  education: true,
+  organizations: true,
+  certifications: true,
+  matchScore: true,
+  matchAnalysis: true,
+  matchingSkills: true,
+  missingSkills: true,
+  lastRelevantJob: true,
+  relevantExperienceYears: true,
+  educationLevel: true,
+  educationStatus: true,
+  educationInstitution: true,
+} as const;
+
+export const candidateFormMetadataSelect = {
+  id: true,
+  applicationId: true,
+  status: true,
+  willContinue: true,
+  declineReason: true,
+  emailSent: true,
+  sentAt: true,
+  respondedAt: true,
+  submittedAt: true,
+  formData: true,
+  ijazahSmaFileName: true,
+  ijazahUnivFileName: true,
+} as const;
+
+export const jobMetadataSelect = {
+  id: true,
+  title: true,
+  slug: true,
+  description: true,
+  requirements: true,
+  isActive: true,
+} as const;
