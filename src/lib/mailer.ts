@@ -80,11 +80,13 @@ export async function sendInterviewInvitationEmail(params: {
     day: "numeric",
     month: "long",
     year: "numeric",
+    timeZone: "Asia/Jakarta",
   });
 
   const formattedTime = params.interviewDate.toLocaleTimeString("id-ID", {
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: "Asia/Jakarta",
   });
 
   const stageLabel =
@@ -120,10 +122,10 @@ export async function sendInterviewInvitationEmail(params: {
 
         <div style="background: #eff6ff; border-left: 4px solid #3b82f6; border-radius: 8px; padding: 16px; margin: 20px 0;">
           <p style="margin: 0 0 8px 0; font-size: 14px; color: #1e3a8a;">
-            <strong>📅 Hari & Tanggal:</strong> ${formattedDate}
+            <strong> Hari & Tanggal:</strong> ${formattedDate}
           </p>
           <p style="margin: 0; font-size: 14px; color: #1e3a8a;">
-            <strong>⏰ Pukul:</strong> ${formattedTime} WIB
+            <strong> Pukul:</strong> ${formattedTime} WIB
           </p>
         </div>
 
