@@ -55,6 +55,8 @@ export async function processPendingInterviewReminders(): Promise<void> {
       },
     });
 
+    const frontendUrl = (process.env.FRONTEND_URL || "http://localhost:3000").replace(/\/$/, "");
+
     for (const interview of pendingInterviews) {
       const phone = normalizePhoneNumber(interview.Application.CV?.phone);
       if (!phone) {
@@ -63,6 +65,7 @@ export async function processPendingInterviewReminders(): Promise<void> {
 
       const candidateName = interview.Application.CV?.name || "Kandidat";
       const jobTitle = interview.Application.Job?.title || "Lowongan Pekerjaan";
+      const confirmUrl = `${frontendUrl}/interview/respond/${interview.id}`;
 
       const formattedDate = interview.interviewDate.toLocaleDateString("id-ID", {
         weekday: "long",
@@ -81,7 +84,7 @@ export async function processPendingInterviewReminders(): Promise<void> {
       const message = [
         `Halo ${candidateName}, Kami Dari PT 4net Prima Solusi`,
         `Pengingat interview untuk posisi *${jobTitle}* pada ${formattedDate} pukul ${formattedTime} WIB. Anda belum melakukan konfirmasi kehadiran.`,
-        `Link konfirmasi ada di gmail anda`,
+        `Silahkan konfirmasi link yg di kirim melalui gmail`,
       ].join("\n\n");
 
       try {
