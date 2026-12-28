@@ -5,8 +5,5 @@
   },
   "rewrites": [
     { "source": "/(.*)", "destination": "/api" }
-  ],
-  "crons": [
-    { "path": "/api/cron/interview-reminder", "schedule": "*/5 * * * *" }
   ]
 }
