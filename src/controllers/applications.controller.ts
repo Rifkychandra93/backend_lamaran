@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { ApplicationsService } from "../services/applications.service";
 import { AuthRequest } from "../middleware/auth";
 import { prisma } from "../lib/prisma";
+import { logAudit, getClientIp } from "../lib/audit";
 
 export class ApplicationsController {
   static async submit(req: Request, res: Response): Promise<void> {
@@ -18,6 +19,18 @@ export class ApplicationsController {
       }
 
       const application = await ApplicationsService.submitApplication(jobId, file);
+
+      await logAudit({
+        adminId: null,
+        adminName: application.cv?.name || "Pelamar",
+        adminEmail: application.cv?.email || "-",
+        adminRole: "ADMIN",
+        action: "PARSE_CV",
+        targetType: "APPLICATION",
+        targetName: application.cv?.name || application.cv?.fileName || application.id,
+        details: `CV "${application.cv?.fileName || "-"}" diproses untuk lowongan ${application.job?.title || jobId}`,
+        ipAddress: getClientIp(req),
+      });
 
       res.status(201).json({
         success: true,
@@ -106,6 +119,20 @@ export class ApplicationsController {
       }
 
       const updated = await ApplicationsService.updateStatus(applicationId, status);
+
+      if (req.user) {
+        await logAudit({
+          adminId: req.user.id,
+          adminName: req.user.name,
+          adminEmail: req.user.email,
+          adminRole: req.user.role,
+          action: "UPDATE_STATUS",
+          targetType: "APPLICATION",
+          targetName: updated.cv?.name || applicationId,
+          details: `Mengubah status kandidat menjadi ${status}`,
+          ipAddress: getClientIp(req),
+        });
+      }
 
       res.json({
         success: true,

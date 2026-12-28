@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { AuthService } from "../services/auth.service";
 import { AuthRequest } from "../middleware/auth";
+import { logAudit, getClientIp } from "../lib/audit";
 
 export class AuthController {
   static async register(req: Request, res: Response): Promise<void> {
@@ -98,6 +99,20 @@ export class AuthController {
       const { name, email, role } = req.body;
       const newAdmin = await AuthService.inviteAdmin(name, email, role);
 
+      if (req.user) {
+        await logAudit({
+          adminId: req.user.id,
+          adminName: req.user.name,
+          adminEmail: req.user.email,
+          adminRole: req.user.role,
+          action: "INVITE_ADMIN",
+          targetType: "ADMIN",
+          targetName: newAdmin.email,
+          details: `Mengundang ${newAdmin.name} (${newAdmin.email}) sebagai ${role || "ADMIN"}`,
+          ipAddress: getClientIp(req),
+        });
+      }
+
       res.status(201).json({
         success: true,
         message: "Undangan admin berhasil dikirim",
@@ -116,6 +131,20 @@ export class AuthController {
     try {
       const id = String(req.params.id);
       const result = await AuthService.deleteAdmin(id, req.user?.id);
+
+      if (req.user) {
+        await logAudit({
+          adminId: req.user.id,
+          adminName: req.user.name,
+          adminEmail: req.user.email,
+          adminRole: req.user.role,
+          action: "DELETE_ADMIN",
+          targetType: "ADMIN",
+          targetName: id,
+          details: `Menghapus akun admin (ID: ${id})`,
+          ipAddress: getClientIp(req),
+        });
+      }
 
       res.json({
         success: true,

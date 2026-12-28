@@ -133,7 +133,7 @@ export class DashboardService {
       getCommonStats(),
       prisma.auditLog.findMany({
         orderBy: { createdAt: "desc" },
-        take: 15,
+        take: 100,
       }),
     ]);
 

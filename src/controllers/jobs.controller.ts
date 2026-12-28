@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { JobsService } from "../services/jobs.service";
 import { AuthRequest } from "../middleware/auth";
+import { logAudit, getClientIp } from "../lib/audit";
 
 export class JobsController {
   static async getAll(req: AuthRequest, res: Response): Promise<void> {
@@ -67,6 +68,18 @@ export class JobsController {
         req.user.id
       );
 
+      await logAudit({
+        adminId: req.user.id,
+        adminName: req.user.name,
+        adminEmail: req.user.email,
+        adminRole: req.user.role,
+        action: "CREATE_JOB",
+        targetType: "JOB",
+        targetName: job.title,
+        details: `Membuat lowongan "${job.title}"`,
+        ipAddress: getClientIp(req),
+      });
+
       res.status(201).json({
         success: true,
         message: "Lowongan pekerjaan baru berhasil dibuat",
@@ -97,6 +110,20 @@ export class JobsController {
         req.user
       );
 
+      if (req.user) {
+        await logAudit({
+          adminId: req.user.id,
+          adminName: req.user.name,
+          adminEmail: req.user.email,
+          adminRole: req.user.role,
+          action: "UPDATE_JOB",
+          targetType: "JOB",
+          targetName: updatedJob.title,
+          details: `Memperbarui lowongan "${updatedJob.title}"`,
+          ipAddress: getClientIp(req),
+        });
+      }
+
       res.json({
         success: true,
         message: "Status lowongan berhasil diperbarui",
@@ -115,6 +142,20 @@ export class JobsController {
     try {
       const id = String(req.params.id);
       await JobsService.deleteJob(id, req.user);
+
+      if (req.user) {
+        await logAudit({
+          adminId: req.user.id,
+          adminName: req.user.name,
+          adminEmail: req.user.email,
+          adminRole: req.user.role,
+          action: "DELETE_JOB",
+          targetType: "JOB",
+          targetName: id,
+          details: `Menghapus lowongan (ID: ${id})`,
+          ipAddress: getClientIp(req),
+        });
+      }
 
       res.json({
         success: true,

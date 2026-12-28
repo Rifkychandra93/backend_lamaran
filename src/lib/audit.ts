@@ -13,6 +13,20 @@ export interface LogAuditParams {
   ipAddress?: string | null;
 }
 
+export function getClientIp(req: {
+  headers?: Record<string, string | string[] | undefined>;
+  ip?: string;
+}): string | null {
+  const forwarded = req.headers?.["x-forwarded-for"];
+  if (typeof forwarded === "string" && forwarded.trim()) {
+    return forwarded.split(",")[0].trim();
+  }
+  if (Array.isArray(forwarded) && forwarded.length > 0) {
+    return forwarded[0].trim();
+  }
+  return req.ip || null;
+}
+
 export async function logAudit(params: LogAuditParams) {
   try {
     return await prisma.auditLog.create({

@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { InterviewsService } from "../services/interviews.service";
 import { AuthRequest } from "../middleware/auth";
 import { prisma } from "../lib/prisma";
+import { logAudit, getClientIp } from "../lib/audit";
 
 export class InterviewsController {
   static async getAll(req: AuthRequest, res: Response): Promise<void> {
@@ -56,6 +57,20 @@ export class InterviewsController {
         stage,
         additionalEmails,
       });
+
+      if (req.user) {
+        await logAudit({
+          adminId: req.user.id,
+          adminName: req.user.name,
+          adminEmail: req.user.email,
+          adminRole: req.user.role,
+          action: "SCHEDULE_INTERVIEW",
+          targetType: "INTERVIEW",
+          targetName: interview.id,
+          details: `Menjadwalkan ${interview.stage || "INTERVIEW_1"} untuk lamaran ${applicationId}`,
+          ipAddress: getClientIp(req),
+        });
+      }
 
       res.status(201).json({
         success: true,
