@@ -10,11 +10,8 @@ interface UnpdfModule {
 
 async function loadUnpdf(): Promise<UnpdfModule> {
   try {
-    // Keep static string literal in import() so Vercel NFT bundles unpdf
-    // @ts-ignore CommonJS moduleResolution may not resolve ESM exports .d.mts
     return (await import("unpdf")) as unknown as UnpdfModule;
   } catch {
-    // Fallback for Node < 22 where require(esm) throws ERR_REQUIRE_ESM
     const dynamicImport = new Function('return import("unpdf")') as () => Promise<UnpdfModule>;
     return dynamicImport();
   }

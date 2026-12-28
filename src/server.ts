@@ -15,6 +15,7 @@ import candidateFormRoutes from "./routes/candidateForm.routes";
 import {
   startInterviewReminderScheduler,
   processPendingInterviewReminders,
+  triggerInterviewReminderIfDue,
 } from "./lib/interviewReminder";
 
 const app = express();
@@ -98,7 +99,12 @@ app.get(
   }
 );
 
-app.get("/api/health", (req: Request, res: Response) => {
+app.get("/api/health", async (req: Request, res: Response) => {
+  if (process.env.VERCEL) {
+    await triggerInterviewReminderIfDue().catch((err) =>
+      console.error("Health reminder check error:", err)
+    );
+  }
   res.json({
     status: "healthy",
     timestamp: new Date().toISOString(),
@@ -108,13 +114,29 @@ app.get("/api/health", (req: Request, res: Response) => {
 });
 
 app.get("/api/cron/interview-reminder", async (req: Request, res: Response): Promise<void> => {
-  if (req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) {
-    res.status(401).json({ error: "Unauthorized" });
-    return;
+  const cronSecret = process.env.CRON_SECRET;
+  if (cronSecret) {
+    const authHeader = req.headers.authorization;
+    const querySecret = typeof req.query.secret === "string" ? req.query.secret : "";
+    if (authHeader !== `Bearer ${cronSecret}` && querySecret !== cronSecret) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
   }
   await processPendingInterviewReminders();
   res.json({ ok: true });
 });
+
+if (process.env.VERCEL) {
+  app.use(["/api/interviews", "/api/dashboard", "/api/applications"], async (req, res, next) => {
+    try {
+      await triggerInterviewReminderIfDue();
+    } catch (err) {
+      console.error("Opportunistic reminder check error:", err);
+    }
+    next();
+  });
+}
 
 app.use("/api/auth", authRoutes);
 app.use("/api/jobs", jobsRoutes);

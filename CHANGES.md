@@ -1,35 +1,40 @@
-# Ringkasan Perubahan (Vercel Serverless Cold-Start & PDF Parsing Fix)
+# Ringkasan Perubahan
 
-## Akar Masalah
-- `backend/src/lib/gemini.ts` sebelumnya memuat `pdf-parse` di top-level (`const { PDFParse } = require("pdf-parse");`).
-- Saat cold start di Vercel Serverless, `api/index.ts` -> `src/server.ts` -> `applications.routes.ts` -> `src/lib/gemini.ts` memicu inisialisasi `pdf-parse` / `pdfjs-dist` yang mencoba memuat native dependency `@napi-rs/canvas`, sehingga memunculkan warning berulang dan menyebabkan `500 FUNCTION_INVOCATION_FAILED`.
+## 1. Perbaikan Parsing CV (`unpdf`)
+- **`backend/src/lib/gemini.ts`**:
+  - Menghapus `pdf-parse` dan menggunakan `unpdf` (`^3.1.0`) secara konsisten melalui `await import("unpdf")` di dalam `loadUnpdf()` agar `@vercel/nft` dapat men-trace dan mem-bundle package `unpdf` ke Vercel, dengan fallback `new Function('return import("unpdf")')` untuk Node < 22.
+  - Membungkus `extractTextFromPDF()` dengan `try/catch` (mengembalikan `""` jika gagal) dan mendukung input `string` path maupun `Buffer`.
+  - Di `parseResumeWithGemini()`, jika ekstraksi gagal atau teks kosong, langsung memanggil `fallbackParse()` agar submit lamaran tidak gagal `500`.
+- **`backend/src/types/unpdf.d.ts`**:
+  - Menambahkan deklarasi tipe TypeScript untuk `unpdf` agar `await import("unpdf")` lolos `strict: true` tanpa komentar `@ts-ignore`.
+- **`backend/package.json` & `backend/package-lock.json`**:
+  - Menambahkan `unpdf` (`^3.1.0`) dan menghapus `pdf-parse`.
 
-## Perubahan yang Dilakukan
+## 2. Perbaikan Download / Lihat CV (`Prisma Bytes` + Adapter Neon)
+- **`backend/package.json` & `backend/package-lock.json`**:
+  - Menyelaraskan `@prisma/client`, `prisma`, dan `@prisma/adapter-neon` ke versi **`6.19.2`** (sebelumnya `@prisma/client`/`prisma` `6.16.2` dengan `@prisma/adapter-neon` `7.10.1`), lalu menjalankan `npx prisma generate`. Ini mengatasi error `JS functions cannot be represented as a serde_json::Value on JsResultSet.rows` saat membaca kolom `Bytes`.
+- **`backend/src/server.ts`**:
+  - Memecah query `GET /api/uploads/:filename` dan `GET /api/uploads/download/:filename` menjadi 2 tahap melalui helper `serveCvFile()`:
+    1. `prisma.cV.findFirst` hanya untuk metadata (`id`, `fileName`, `fileMimeType`) tanpa `fileUrl: { contains: ... }` dan tanpa kolom `Bytes`.
+    2. `prisma.cV.findUnique` by `id` untuk mengambil `fileData`, lalu mengonversinya dengan `Buffer.from(cvFile.fileData)` sebelum `res.end(buf)`.
+- **`backend/src/services/applications.service.ts` & `backend/src/services/candidateForm.service.ts`**:
+  - Membungkus `parseResumeWithGemini()` di `submitApplication()` dengan `try/catch` agar `Application` dan `CV` (`fileData`) tetap tersimpan meski parsing gagal.
+  - Menggunakan `new Uint8Array(...)` untuk input field `Bytes` agar kompatibel dengan tipe Prisma `6.19.2`.
 
-### 1. `backend/src/lib/gemini.ts`
-- **Mengganti `pdf-parse` dengan `unpdf` (Opsi A3)** yang pure-JS serverless-friendly tanpa native dependency `@napi-rs/canvas`.
-- **Lazy dynamic ESM import**: `unpdf` di-import secara dinamis hanya di dalam `extractTextFromPDF()` menggunakan `new Function('return import("unpdf")')` agar kompatibel dengan output CommonJS (`tsconfig.json`) sekaligus tidak berjalan saat module init / cold start.
-- **Error handling & fallback aman**:
-  - `extractTextFromPDF()` tetap mendukung input `string` (path file) maupun `Buffer`, serta dibungkus `try/catch` yang mencatat warning dan mengembalikan `""` jika ekstraksi gagal.
-  - `parseResumeWithGemini()` membungkus pemanggilan `extractTextFromPDF()` dengan `try/catch`, dan jika ekstraksi gagal atau teks PDF kosong, mencatat warning (`console.warn`) lalu langsung menggunakan `fallbackParse("", jobTitle, jobRequirements || "")` agar request submit lamaran tidak gagal `500`.
+## 3. Perbaikan Pengingat Interview WA (< 3 Jam) di Vercel
+- **`backend/src/lib/interviewReminder.ts`**:
+  - Menambahkan `triggerInterviewReminderIfDue()` (throttled per 60 detik) untuk memanggil `processPendingInterviewReminders()`.
+- **`backend/src/services/interviews.service.ts`**:
+  - Pada `scheduleInterview()`, jika jadwal interview berada dalam rentang `<= 3 jam` dari sekarang, langsung memanggil `await processPendingInterviewReminders()`.
+- **`backend/src/server.ts`**:
+  - Memperbaiki `/api/cron/interview-reminder`: pengecekan `CRON_SECRET` hanya dijalankan jika `process.env.CRON_SECRET` ter-set (mendukung header `Authorization: Bearer <secret>` maupun query `?secret=<secret>`).
+  - Saat `process.env.VERCEL` aktif, endpoint `/api/health` dan middleware `/api/interviews`, `/api/dashboard`, `/api/applications` ikut memicu `triggerInterviewReminderIfDue()` (throttled 60 detik).
 
-### 2. `backend/package.json` & `backend/package-lock.json`
-- Menambahkan dependency `unpdf` (`^3.1.0`).
-- Menghapus dependency `pdf-parse` karena sudah tidak digunakan.
-
-### 3. Verifikasi File Cold-Start Lainnya (Tidak Diubah karena Sudah Sesuai)
-- `backend/src/server.ts`: `app.listen()` dan `startInterviewReminderScheduler()` sudah berada di dalam guard `if (!process.env.VERCEL)` serta mengekspor `export default app`.
-- `backend/api/index.ts`: Sudah hanya berisi `import app from "../src/server"; export default app;` tanpa `app.listen`.
-- `backend/src/lib/prisma.ts`: Sudah menggunakan `PrismaNeon({ connectionString })` tanpa koneksi TCP tambahan di top-level, dan `DATABASE_URL` menggunakan pooled connection string Neon.
-
-## Validasi yang Dijalankan
-- `npx tsc --noEmit` — lolos tanpa error (`strict: true`).
-- `npm run build` (`prisma generate && tsc`) — lolos tanpa error.
-- Simulasi cold start `VERCEL=1` pada `dist/api/index.js` — berhasil load tanpa warning `@napi-rs/canvas` dan tanpa error.
-- Uji `extractTextFromPDF` dengan buffer PDF valid (via `pdfkit`) — berhasil mengekstrak teks.
-- Uji `extractTextFromPDF` dan `parseResumeWithGemini` dengan buffer PDF invalid — tidak crash, fallback parser berjalan normal.
-- Uji server lokal (`dist/src/server.js`) dan `GET /api/health` — mengembalikan status `200` (`"healthy"`).
+## Validasi
+- `npx tsc --noEmit` dan `npm run build` lolos tanpa error.
+- Uji query `Bytes` (`cV.findFirst` + `cV.findUnique`) langsung ke database Neon Postgres berhasil mengembalikan `Uint8Array` tanpa error `serde_json`.
+- Uji lokal `GET /api/health`, `GET /api/cron/interview-reminder`, `GET /api/uploads/:filename`, dan `GET /api/uploads/download/:filename` berhasil `200 OK`.
+- Pemeriksaan komentar (`//`, `#`, `{//}`, `/*`) pada seluruh file yang diubah bersih tanpa komentar.
 
 ## Perlu Keputusan Manual
-- Tidak ada perubahan kontrak API. Penanda bahwa parsing AI di-skip saat PDF gagal/kosong dicatat melalui `console.warn` di server log agar tidak mengubah struktur response ke FE/mobile. Jika ke depan dibutuhkan field khusus di response API (mis. `aiSkipped: true`), perlu disepakati dengan tim FE/mobile terlebih dahulu.
-- Jika environment lokal/Vercel menggunakan `npm run dev` atau deploy ulang ke Vercel, pastikan `DATABASE_URL` dan `GEMINI_API_KEY` tetap terpasang di Environment Variables Vercel.
+- Di Vercel, fungsi serverless tidak memiliki background loop (`setInterval`). Selain trigger otomatis saat jadwal dibuat (< 3 jam) dan saat API diakses, untuk pengingat tepat waktu saat tidak ada traffic admin, disarankan memasang cron job eksternal (mis. cron-job.org setiap 5 menit ke `GET https://<domain-vercel>/api/cron/interview-reminder`) atau menambahkan `"crons"` di `vercel.json` jika menggunakan Vercel Pro.

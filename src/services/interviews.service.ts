@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { prisma } from "../lib/prisma";
 import { cvMetadataSelect, jobMetadataSelect } from "../lib/prismaSelects";
 import { sendInterviewInvitationEmail } from "../lib/mailer";
+import { processPendingInterviewReminders } from "../lib/interviewReminder";
 import { ApplicationStatus } from "@prisma/client";
 
 export class InterviewsService {
@@ -185,6 +186,11 @@ export class InterviewsService {
       } catch (emailErr) {
         console.error("Gagal mengirim email undangan:", emailErr);
       }
+    }
+
+    const threeHoursMs = 3 * 60 * 60 * 1000;
+    if (parsedDate.getTime() <= Date.now() + threeHoursMs) {
+      await processPendingInterviewReminders();
     }
 
     return upsertedInterview;

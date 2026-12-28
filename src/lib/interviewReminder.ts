@@ -7,6 +7,7 @@ const CHECK_INTERVAL_MS = 60 * 1000;
 
 let isProcessing = false;
 let reminderTimer: NodeJS.Timeout | null = null;
+let lastTriggerAt = 0;
 
 export async function processPendingInterviewReminders(): Promise<void> {
   if (isProcessing || !process.env.FONNTE_TOKEN) {
@@ -106,6 +107,15 @@ export async function processPendingInterviewReminders(): Promise<void> {
   } finally {
     isProcessing = false;
   }
+}
+
+export async function triggerInterviewReminderIfDue(): Promise<void> {
+  const now = Date.now();
+  if (now - lastTriggerAt < CHECK_INTERVAL_MS) {
+    return;
+  }
+  lastTriggerAt = now;
+  await processPendingInterviewReminders();
 }
 
 export function startInterviewReminderScheduler(): void {
