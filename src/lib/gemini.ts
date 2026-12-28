@@ -1,6 +1,14 @@
 import { GoogleGenAI } from "@google/genai";
 import fs from "fs";
-const { PDFParse } = require("pdf-parse");
+
+interface UnpdfModule {
+  extractText: (
+    source: Uint8Array,
+    options: { mergePages: true }
+  ) => Promise<{ totalPages: number; text: string }>;
+}
+
+const importUnpdf = new Function('return import("unpdf")') as () => Promise<UnpdfModule>;
 
 export interface CandidateParsedData {
   name: string;
@@ -25,10 +33,15 @@ export interface CandidateParsedData {
 }
 
 export async function extractTextFromPDF(filePathOrBuffer: string | Buffer): Promise<string> {
-  const fileBuffer = typeof filePathOrBuffer === "string" ? fs.readFileSync(filePathOrBuffer) : filePathOrBuffer;
-  const parser = new PDFParse({ data: fileBuffer });
-  const result = await parser.getText();
-  return result?.text || "";
+  try {
+    const fileBuffer = typeof filePathOrBuffer === "string" ? fs.readFileSync(filePathOrBuffer) : filePathOrBuffer;
+    const { extractText } = await importUnpdf();
+    const { text } = await extractText(new Uint8Array(fileBuffer), { mergePages: true });
+    return text || "";
+  } catch (error) {
+    console.warn("PDF text extraction failed:", error instanceof Error ? error.message : error);
+    return "";
+  }
 }
 
 function fallbackParse(text: string, jobTitle: string, jobRequirements: string): CandidateParsedData {
@@ -117,9 +130,21 @@ export async function parseResumeWithGemini(
   jobRequirements?: string | null,
   jobDescription?: string | null
 ): Promise<CandidateParsedData> {
-  const extractedText = await extractTextFromPDF(pdfPathOrBuffer);
+  let extractedText = "";
+  try {
+    extractedText = await extractTextFromPDF(pdfPathOrBuffer);
+  } catch (error) {
+    console.warn("PDF extraction error, skipping Gemini AI parsing:", error instanceof Error ? error.message : error);
+    return fallbackParse("", jobTitle, jobRequirements || "");
+  }
+
+  if (!extractedText.trim()) {
+    console.warn("PDF text is empty, skipping Gemini AI parsing and using fallback parser.");
+    return fallbackParse("", jobTitle, jobRequirements || "");
+  }
 
   if (!process.env.GEMINI_API_KEY) {
+    console.warn("GEMINI_API_KEY not set, skipping Gemini AI parsing and using fallback parser.");
     return fallbackParse(extractedText, jobTitle, jobRequirements || "");
   }
 
